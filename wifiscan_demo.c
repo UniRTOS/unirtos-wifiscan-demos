@@ -18,14 +18,18 @@
 #include "qosa_log.h"
 #include "qosa_wifiscan.h"
 #include "qosa_event_notify.h"
+#if !(defined(CONFIG_QOSA_BK7238_PLATFORM_FUNC) ||defined(CONFIG_QOSA_BK7258_PLATFORM_FUNC) || defined(CONFIG_QOSA_ECR6600_PLATFORM_FUNC)) 
 #include "qosa_network.h"
+#endif
 #include "unirtos_app_init_registry.h"
 
 #define QOS_LOG_TAG LOG_TAG_DEMO
 
 /** WiFi scan demonstration task handle */
 qosa_task_t g_wifiscan_demo_task = QOSA_NULL;
+#if !(defined(CONFIG_QOSA_BK7238_PLATFORM_FUNC) ||defined(CONFIG_QOSA_BK7258_PLATFORM_FUNC) || defined(CONFIG_QOSA_ECR6600_PLATFORM_FUNC)) 
 qosa_flag_t g_wifiscan_rrc_idle_flag = QOSA_NULL;
+#endif
 qosa_flag_t g_wifiscan_async_done_flag = QOSA_NULL;
 #define RRC_IDLE_FLAG (1 << 0)
 #define ASYNC_DONE_FLAG (1 << 1)
@@ -54,6 +58,7 @@ void wifiscan_demo_ap_info_output(qosa_uint16_t ap_cnt, qosa_wifi_ap_info_t *p_a
     for (i = 0; i < ap_cnt; i++)
     {
         // Output AP information: RSSI value, SSID, channel
+#if !(defined(CONFIG_QOSA_BK7238_PLATFORM_FUNC) ||defined(CONFIG_QOSA_BK7258_PLATFORM_FUNC) || defined(CONFIG_QOSA_ECR6600_PLATFORM_FUNC)) 
         QLOGV_EX(
             "WIFISCAN:(-,-,%d,\"%02X:%02X:%02X:%02X:%02X:%02X\",%d",
             p_ap_infos->rssival,   // Signal strength value
@@ -65,6 +70,20 @@ void wifiscan_demo_ap_info_output(qosa_uint16_t ap_cnt, qosa_wifi_ap_info_t *p_a
             p_ap_infos->bssid[5],  // BSSID byte 5
             p_ap_infos->channel    // Channel number
         );
+#else
+        QLOGV(
+            "WIFISCAN:(%d,\"%s\",\"%02X:%02X:%02X:%02X:%02X:%02X\",%d)",
+            p_ap_infos->rssival,   // Signal strength value
+            (char *)p_ap_infos->ssid,
+            p_ap_infos->bssid[0],  // BSSID byte 0
+            p_ap_infos->bssid[1],  // BSSID byte 1
+            p_ap_infos->bssid[2],  // BSSID byte 2
+            p_ap_infos->bssid[3],  // BSSID byte 3
+            p_ap_infos->bssid[4],  // BSSID byte 4
+            p_ap_infos->bssid[5],  // BSSID byte 5
+            p_ap_infos->channel    // Channel number
+        );
+#endif
         p_ap_infos++;              // Move to next AP information
     }
 }
@@ -224,7 +243,7 @@ void wifiscan_demo_async_start(void)
         return;
     }
 }
-
+#if !(defined(CONFIG_QOSA_BK7238_PLATFORM_FUNC) ||defined(CONFIG_QOSA_BK7258_PLATFORM_FUNC) || defined(CONFIG_QOSA_ECR6600_PLATFORM_FUNC)) 
 /**
  * @brief RRC status change event callback
  *
@@ -258,7 +277,7 @@ static qosa_e_n_error_e wifiscan_rrc_event_callback(void *user_arg, void *argv)
     }
     return QOSA_EVENT_NOTIFY_OK;
 }
-
+#endif
 /**
  * @brief WiFi scan demonstration task main function
  *
@@ -271,13 +290,18 @@ static qosa_e_n_error_e wifiscan_rrc_event_callback(void *user_arg, void *argv)
 static void wifiscan_demo_task(void *arg)
 {
     QOSA_UNUSED(arg);
+#if !(defined(CONFIG_QOSA_BK7238_PLATFORM_FUNC) ||defined(CONFIG_QOSA_BK7258_PLATFORM_FUNC) || defined(CONFIG_QOSA_ECR6600_PLATFORM_FUNC)) 
     qosa_uint32_t recv_flag;
+#endif
     int           ret = 0;
+#if !(defined(CONFIG_QOSA_BK7238_PLATFORM_FUNC) ||defined(CONFIG_QOSA_BK7258_PLATFORM_FUNC) || defined(CONFIG_QOSA_ECR6600_PLATFORM_FUNC)) 
     int           idle_keep_flag = 0;
+#endif
     static int    scan_mode = 1;
 
     while (1)
     {
+#if !(defined(CONFIG_QOSA_BK7238_PLATFORM_FUNC) ||defined(CONFIG_QOSA_BK7258_PLATFORM_FUNC) || defined(CONFIG_QOSA_ECR6600_PLATFORM_FUNC)) 
         if (!idle_keep_flag)
         {
             // Wait for the RRC idle flag
@@ -321,6 +345,27 @@ static void wifiscan_demo_task(void *arg)
             }
             scan_mode ^= 1;
         }
+#else
+        if (scan_mode)
+        {
+            // Perform synchronous scan
+            wifiscan_demo_synchro_complete_flow();
+            QLOGD("synchro scan complete");
+        }
+        else
+        {
+            // Perform asynchronous scan
+            wifiscan_demo_async_start();
+            ret = qosa_flag_wait(g_wifiscan_async_done_flag, ASYNC_DONE_FLAG, 1, 0, QOSA_WAIT_FOREVER);
+            QLOGD("ret=%x\n", ret);
+            if (!(ret & ASYNC_DONE_FLAG))
+            {
+                qosa_wifiscan_close();
+            }
+            QLOGD("async scan complete");
+        }
+        scan_mode ^= 1;
+#endif
     }
 }
 
@@ -335,6 +380,7 @@ static void wifiscan_demo_task(void *arg)
 void unir_wifiscan_demo_init(void)
 {
     int err = 0;
+#if !(defined(CONFIG_QOSA_BK7238_PLATFORM_FUNC) ||defined(CONFIG_QOSA_BK7258_PLATFORM_FUNC) || defined(CONFIG_QOSA_ECR6600_PLATFORM_FUNC)) 
     // Create RRC Idle Flag
     err = qosa_flag_create(&g_wifiscan_rrc_idle_flag);
     if (err != QOSA_OK)
@@ -342,16 +388,18 @@ void unir_wifiscan_demo_init(void)
         QLOGE("Create RRC idle flag failed! err=%d", err);
         return;
     }
-
+#endif
     // Create an asynchronous completed flag
     err = qosa_flag_create(&g_wifiscan_async_done_flag);
     if (err != QOSA_OK)
     {
         QLOGE("Create async done flag failed! err=%d", err);
+#if !(defined(CONFIG_QOSA_BK7238_PLATFORM_FUNC) ||defined(CONFIG_QOSA_BK7258_PLATFORM_FUNC) || defined(CONFIG_QOSA_ECR6600_PLATFORM_FUNC)) 
         qosa_flag_delete(g_wifiscan_rrc_idle_flag);
+#endif
         return;
     }
-
+#if !(defined(CONFIG_QOSA_BK7238_PLATFORM_FUNC) ||defined(CONFIG_QOSA_BK7258_PLATFORM_FUNC) || defined(CONFIG_QOSA_ECR6600_PLATFORM_FUNC)) 
     // Register RRC status change event callback function
     err = qosa_event_notify_register(QOSA_EVENT_MODEM_NW_RRC_STATUS, wifiscan_rrc_event_callback, QOSA_NULL);
     if (err != QOSA_OK)
@@ -361,14 +409,16 @@ void unir_wifiscan_demo_init(void)
         qosa_flag_delete(g_wifiscan_async_done_flag);
         return;
     }
-
+#endif
     // Create WiFi scan demonstration task
     err = qosa_task_create(&g_wifiscan_demo_task, 4 * 1024, QOSA_PRIORITY_NORMAL, "QWIFISCANDEMO", wifiscan_demo_task, QOSA_NULL);
     if (err != QOSA_OK)
     {
         QLOGE("wifiscan_demo_init task create error");
+#if !(defined(CONFIG_QOSA_BK7238_PLATFORM_FUNC) ||defined(CONFIG_QOSA_BK7258_PLATFORM_FUNC) || defined(CONFIG_QOSA_ECR6600_PLATFORM_FUNC)) 
         qosa_event_notify_unregister(QOSA_EVENT_MODEM_NW_RRC_STATUS, wifiscan_rrc_event_callback);
         qosa_flag_delete(g_wifiscan_rrc_idle_flag);
+#endif
         qosa_flag_delete(g_wifiscan_async_done_flag);
         return;
     }
